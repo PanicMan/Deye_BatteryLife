@@ -9,7 +9,7 @@ T = {
         "rules": {"no_data": "Keine Daten", "offline": "Wechselrichter offline", "station_status": "Station nicht NORMAL",
                   "stale_data": "Daten veraltet", "stuck_battery": "Akku bewegt sich nicht",
                   "soc_mismatch": "SoC-Abweichung Wechselrichter/BMS", "commands": "Befehle gehen nicht durch",
-                  "check_failed": "Prüfung fehlgeschlagen", "unstable_connection": "Verbindung instabil", "below_target": "Akku lädt trotz Netzladung nicht nach", "active_alert": "Aktive Störung/Warnung",
+                  "check_failed": "Prüfung fehlgeschlagen", "unstable_connection": "Verbindung instabil", "below_target": "Akku lädt trotz Netzladung nicht nach", "active_alert": "Aktive Störung/Warnung", "charge_cap": "Akku lädt trotz PV-Überschuss nicht voll",
                   "device_state": "Wechselrichter im Alarmzustand", "battery_voltage": "Batteriespannung unplausibel"},
         "last_data": "letzte Daten vor %s", "unknown_time": "unbekannter Zeit", "stale": "letzter Datenpunkt vor %.0f min",
         "status": "Status %s", "commands": "Befehle seit %d Tagen ohne Antwort (Datenlogger/Wechselrichter reagiert nicht)",
@@ -20,6 +20,7 @@ T = {
         "below": "SoC %d %% seit %.0f h unter dem eingestellten Mindest-SoC (%d %%), Akku lädt nicht nach (Batterieleistung %.0f W)",
         "alert": "%s (Stufe %s, seit %s)", "state": "Gerätestatus %s (Alarm), aber keine Störung abrufbar",
         "voltage": "Batteriespannung %.1f V (erwartet mindestens %s V)",
+        "cap": "SoC hängt trotz PV-Überschuss fest, Akku nimmt kaum Ladung auf: %s",
         "summary": "Stand: %s · geprüft: %d Wechselrichter in %d Stationen · **offen: %d Anlagen** · quittiert: %d Befunde",
         "h_open": "Offen", "none_open": "Keine offenen Befunde.", "cols_open": ["Anlage", "Befund", "Details", "seit"],
         "day": "%s (%d. Tag)",
@@ -35,6 +36,7 @@ T = {
         "r_below": "- **Akku lädt trotz Netzladung nicht nach**: SoC liegt seit mindestens %(below_target_hours)s h um mindestens %(below_target_margin)s Punkte unter dem zuletzt eingestellten Mindest-SoC und der Akku lädt nicht.",
         "r_alert": "- **Aktive Störung/Warnung**: eine in der DeyeCloud noch nicht beendete Störung der letzten %(alert_days)s Tage, oder Gerätestatus Alarm.",
         "r_voltage": "- **Batteriespannung unplausibel**: unter %(battery_voltage_min)s V.",
+        "r_cap": "- **Akku lädt trotz PV-Überschuss nicht voll**: SoC unter %(cap_soc_max)s %% schwankt mindestens %(cap_min_minutes)s min um höchstens 1 Punkt, obwohl PV mehr liefert als die Last (mehr als %(cap_min_kwh)s kWh Überschuss) und der Akku weniger als %(cap_absorb_pct)s %% davon aufnimmt. Gemeldet, wenn das an mindestens %(cap_min_days)s verschiedenen Tagen der letzten %(cap_window_days)s Tage auftrat.",
         "r_ack": "- Quittieren: Eintrag unter `health_acknowledged` in `config.json` (Station-ID, Grund, optional `until`).",
         "note_blacklist": "Blacklist", "note_type": "Typ %s nicht unterstützt",
         "note_dry": "Dry-Run; in live_allowlist eintragen zum Scharfschalten",
@@ -45,7 +47,7 @@ T = {
         "rules": {"no_data": "No data", "offline": "Inverter offline", "station_status": "Station not NORMAL",
                   "stale_data": "Data outdated", "stuck_battery": "Battery not moving",
                   "soc_mismatch": "SoC mismatch inverter/BMS", "commands": "Commands not answered",
-                  "check_failed": "Check failed", "unstable_connection": "Unstable connection", "below_target": "Battery not recharging despite grid charge", "active_alert": "Active fault/warning",
+                  "check_failed": "Check failed", "unstable_connection": "Unstable connection", "below_target": "Battery not recharging despite grid charge", "active_alert": "Active fault/warning", "charge_cap": "Battery not charging fully despite PV surplus",
                   "device_state": "Inverter in alarm state", "battery_voltage": "Battery voltage implausible"},
         "last_data": "last data %s ago", "unknown_time": "an unknown time", "stale": "last data point %.0f min ago",
         "status": "status %s", "commands": "no answer to commands for %d days (data logger/inverter not responding)",
@@ -56,6 +58,7 @@ T = {
         "below": "SoC %d %% for %.0f h below the configured minimum SoC (%d %%), battery is not recharging (battery power %.0f W)",
         "alert": "%s (level %s, since %s)", "state": "device state %s (alarm), but no fault retrievable",
         "voltage": "battery voltage %.1f V (expected at least %s V)",
+        "cap": "SoC stuck despite PV surplus, battery takes hardly any charge: %s",
         "summary": "As of: %s · checked: %d inverters in %d stations · **open: %d stations** · acknowledged: %d findings",
         "h_open": "Open", "none_open": "No open findings.", "cols_open": ["Station", "Finding", "Details", "since"],
         "day": "%s (day %d)",
@@ -71,6 +74,7 @@ T = {
         "r_below": "- **Battery not recharging despite grid charge**: SoC has been at least %(below_target_margin)s points below the last configured minimum SoC for at least %(below_target_hours)s h and the battery is not charging.",
         "r_alert": "- **Active fault/warning**: a fault of the last %(alert_days)s days that DeyeCloud has not closed yet, or device state alarm.",
         "r_voltage": "- **Battery voltage implausible**: below %(battery_voltage_min)s V.",
+        "r_cap": "- **Battery not charging fully despite PV surplus**: SoC below %(cap_soc_max)s %% stays within 1 point for at least %(cap_min_minutes)s min although PV exceeds the load (more than %(cap_min_kwh)s kWh surplus) and the battery takes less than %(cap_absorb_pct)s %% of it. Reported when this happened on at least %(cap_min_days)s different days of the last %(cap_window_days)s days.",
         "r_ack": "- Acknowledge: add an entry under `health_acknowledged` in `config.json` (station ID, reason, optional `until`).",
         "note_blacklist": "blacklisted", "note_type": "type %s not supported",
         "note_dry": "dry-run; add to live_allowlist to go live",
@@ -133,6 +137,38 @@ def below_target_hours(series, targets, floor, margin):
     return (max(t for t, _ in series) - start) / 3600 if start is not None else 0.0
 
 
+def charge_cap_events(points, soc_max=99, min_minutes=30, min_kwh=0.5, absorb_share=0.1, max_gap_s=1200):
+    """Phases in which the battery does not take the PV surplus although it is not full.
+
+    points: [(epoch, soc, pv_w, load_w, battery_w)] (battery_w < 0 = charging). A phase is a stretch of samples
+    below soc_max whose SoC varies by at most 1 point and lasts at least min_minutes; it counts when the PV
+    surplus (pv - load) adds up to at least min_kwh and the battery took less than absorb_share of it.
+    Returns [(iso_date, max_soc, minutes)].
+    """
+    out, seg = [], []
+
+    def close():
+        if len(seg) < 2 or seg[-1][0] - seg[0][0] < min_minutes * 60:
+            return
+        surplus = absorbed = 0.0
+        for a, b in zip(seg, seg[1:]):
+            sur, secs = a[2] - a[3], b[0] - a[0]
+            if sur > 0:
+                surplus += sur * secs
+                absorbed += max(0.0, -a[4]) * secs
+        if surplus >= min_kwh * 3.6e6 and absorbed < absorb_share * surplus:
+            out.append((dt.date.fromtimestamp(seg[0][0]).isoformat(), max(p[1] for p in seg), (seg[-1][0] - seg[0][0]) / 60))
+
+    for p in sorted(points):
+        if p[1] < soc_max and seg and p[0] - seg[-1][0] <= max_gap_s and max(q[1] for q in seg + [p]) - min(q[1] for q in seg + [p]) <= 1:
+            seg.append(p)
+            continue
+        close()
+        seg = [p] if p[1] < soc_max else []
+    close()
+    return out
+
+
 def tr(lang):
     return T.get(lang, T["de"])
 
@@ -192,6 +228,10 @@ def _evaluate(i, h, lang="de"):
     if hrs >= h.get("below_target_hours", 4) and recent and sum(recent) / len(recent) > -300:
         exp = max([s for tt, s in sorted(i.get("targets") or []) if tt <= series[-1][0]] or [floor])
         out.append(("below_target", t["below"] % (socs[-1], hrs, exp, sum(recent) / len(recent))))
+    since = (dt.date.fromtimestamp(i["now"]) - dt.timedelta(days=h.get("cap_window_days", 7))).isoformat()
+    cap = sorted(e for e in i.get("cap_events") or [] if e[0] >= since)
+    if len({e[0] for e in cap}) >= h.get("cap_min_days", 2):
+        out.append(("charge_cap", t["cap"] % ", ".join("%s %d %% (%d min)" % (_dm(d), s, m) for d, s, m in cap[-6:])))
     if i.get("bms_soc") is not None and i.get("soc_now") is not None and abs(i["soc_now"] - i["bms_soc"]) >= h["soc_mismatch"]:
         out.append(("soc_mismatch", t["mismatch"] % (i["soc_now"], i["bms_soc"])))
     return out
@@ -246,6 +286,7 @@ def render(entries, meta, acks, today):
         lines += ["", "## " + t["h_noinv"], ""] + ["- %s (%s)" % (n["name"], n["id"]) for n in meta["no_inverter"]]
     lines += ["", "## " + t["h_acked"], ""]
     lines += (_table(t["cols_acked"]) + sorted(acked_rows)) if acked_rows else [t["none"]]
-    lines += ["", "## " + t["h_rules"], ""] + [t[k] % {"alert_days": 7, "battery_voltage_min": 40, "conn_max_gap_min": 60, "below_target_hours": 4, "below_target_margin": 3, **meta["health"],
-                                                                    "conn_missing_share_pct": round(meta["health"].get("conn_missing_share", 0.10) * 100)} for k in ("r_stuck", "r_offline", "r_commands", "r_mismatch", "r_conn", "r_below", "r_alert", "r_voltage")] + [t["r_ack"], ""]
+    lines += ["", "## " + t["h_rules"], ""] + [t[k] % {"alert_days": 7, "battery_voltage_min": 40, "conn_max_gap_min": 60, "below_target_hours": 4, "below_target_margin": 3, "cap_min_days": 2, "cap_window_days": 7, "cap_soc_max": 99,
+                                                                    "cap_min_minutes": 30, "cap_min_kwh": 0.5, "cap_absorb_pct": 10, **meta["health"],
+                                                                    "conn_missing_share_pct": round(meta["health"].get("conn_missing_share", 0.10) * 100)} for k in ("r_stuck", "r_offline", "r_commands", "r_mismatch", "r_conn", "r_below", "r_cap", "r_alert", "r_voltage")] + [t["r_ack"], ""]
     return "\n".join(lines)
