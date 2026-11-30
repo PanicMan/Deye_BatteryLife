@@ -65,7 +65,9 @@
       "21:00",
       "07:00"
     ],
-    "disabled_rules": []
+    "disabled_rules": [],
+    "cap_min_days": 2,
+    "cap_window_days": 7
   },
   "_comment_health_acknowledged": "Stations-ID -> {reason, rules: 'all' oder Liste, until: Datum oder null}. Quittierte Befunde erscheinen nicht als offen.",
   "health_acknowledged": {}

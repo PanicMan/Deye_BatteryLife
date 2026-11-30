@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -90,6 +91,27 @@ def read_regs(tok, sn, cfg):
     if n != 200 or len(data) != 400:
         raise RuntimeError("unexpected modbus answer length %d" % n)
     return {100 + i: int(data[i * 4:i * 4 + 4], 16) for i in range(100)}
+
+
+CAP_SLOTS = threading.Semaphore(2)  # the 7-day history of the charge-cap rule is a lot of calls: at most 2 stations at once
+
+
+def cap_events(tok, sn, h, cfg, now):
+    """Charge-cap phases of the last cap_window_days days (see health.charge_cap_events): one history call per day."""
+    pts = {}
+    with CAP_SLOTS:
+        for k in range(h.get("cap_window_days", 7)):
+            end = now - k * 86400
+            r = with_retry(lambda: api.call("/v1.0/device/historyRaw", {
+                "deviceSn": sn, "startTimestamp": end - 86400, "endTimestamp": end,
+                "measurePoints": ["SOC", "BatteryPower", "TotalSolarPower", "TotalConsumptionPower"]}, tok), cfg, "cap history")
+            for d in r.get("dataList") or []:
+                m = {it["key"]: _num(it.get("value")) for it in d.get("itemList") or []}
+                if all(m.get(x) is not None for x in ("SOC", "BatteryPower", "TotalSolarPower", "TotalConsumptionPower")):
+                    pts[int(d["time"])] = (int(d["time"]), m["SOC"], m["TotalSolarPower"], m["TotalConsumptionPower"], m["BatteryPower"])
+    return [list(e) for e in health.charge_cap_events(
+        list(pts.values()), h.get("cap_soc_max", 99), h.get("cap_min_minutes", 30), h.get("cap_min_kwh", 0.5),
+        h.get("cap_absorb_pct", 10) / 100)]
 
 
 def open_alerts(tok, sn, days, cfg):
@@ -467,6 +489,14 @@ def run_health(units, stations, tok, cfg, today, fleet_units=None, partial=False
                "device_state": lt.get("state"), "battery_voltage": lt.get("volt"),
                "collection_time": lt.get("time") or u.get("collection_time"),
                "floor": (state["shutdown"] + cfg["min_soc_offset_over_shutdown"]) if "shutdown" in state else None}
+        cap = state.get("cap") or {}
+        if (u["online"] and u["station_id"] not in cfg["blacklist"] and "charge_cap" not in (h.get("disabled_rules") or [])
+                and cap.get("date") != today):  # once a day (first health run), the result is cached in the state file
+            try:
+                cap = state["cap"] = {"date": today, "events": cap_events(tok, sn, h, cfg, now)}
+            except Exception as e:
+                log.warning("health: charge-cap history failed for %s: %s", sn, str(e)[:100])
+        inp["cap_events"] = [] if u["station_id"] in cfg["blacklist"] else cap.get("events", [])
         try:
             if u["online"]:
                 for a in open_alerts(tok, sn, h.get("alert_days", 7), cfg):

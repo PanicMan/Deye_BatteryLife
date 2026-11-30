@@ -171,6 +171,71 @@ class QuietHoursAndSwitches(unittest.TestCase):
         self.assertEqual(health.evaluate(i, {**H, "disabled_rules": ["station_status"]}), [])
 
 
+class ChargeCap(unittest.TestCase):
+    """Battery stays below 99 % although PV delivers a surplus (real case: stuck at 79 % while feeding in)."""
+
+    def ts(self, d, h, m=0):
+        import datetime
+        return datetime.datetime(2026, 11, d, h, m).timestamp()
+
+    def day(self, d, soc=79, charge=-20.0, pv=6000.0, load=1000.0, minutes=60):
+        t0 = self.ts(d, 12)
+        return [(t0 + k * 340, soc, pv, load, charge) for k in range(minutes * 60 // 340)]
+
+    def test_capped_phase_is_found(self):
+        ev = health.charge_cap_events(self.day(28))
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0][0], "2026-11-28")
+        self.assertEqual(ev[0][1], 79)
+
+    def test_battery_that_charges_is_fine(self):
+        pts = self.day(28, charge=-4500.0)
+        pts = [(t, 60 + k // 3, pv, ld, b) for k, (t, _, pv, ld, b) in enumerate(pts)]  # SoC rises: no plateau
+        self.assertEqual(health.charge_cap_events(pts), [])
+        self.assertEqual(health.charge_cap_events(self.day(28, charge=-4500.0)), [])  # flat SoC but takes the surplus
+
+    def test_full_battery_is_fine(self):
+        self.assertEqual(health.charge_cap_events(self.day(28, soc=99)), [])
+        self.assertEqual(health.charge_cap_events(self.day(28, soc=100)), [])
+
+    def test_no_surplus_is_fine(self):
+        self.assertEqual(health.charge_cap_events(self.day(28, pv=1200.0, load=1100.0)), [])
+
+    def test_too_short(self):
+        self.assertEqual(health.charge_cap_events(self.day(28, minutes=20)), [])
+
+    def test_load_spikes_do_not_break_it(self):
+        pts = self.day(28)
+        pts = [(t, s, pv, 9000.0 if k % 5 == 2 else ld, 300.0 if k % 5 == 2 else b) for k, (t, s, pv, ld, b) in enumerate(pts)]
+        self.assertEqual(len(health.charge_cap_events(pts)), 1)
+
+    def test_data_gap_splits_phases(self):
+        a = self.day(28, minutes=20)
+        b = [(t + 3 * 3600, s, pv, ld, bb) for t, s, pv, ld, bb in a]
+        self.assertEqual(health.charge_cap_events(a + b), [])
+
+    def test_rule_needs_two_days(self):
+        now = self.ts(30, 6)
+        one = [["2026-11-28", 79, 44.0]]
+        two = one + [["2026-11-14", 91, 60.0], ["2026-11-27", 80, 50.0]]
+        self.assertNotIn("charge_cap", [r for r, _ in health.evaluate(inp(now=now, cap_events=one, battery=[800.0] * 190, series=[(now - 18 * 3600 + k * 340, 20 + k % 60) for k in range(190)]), H)])
+        found = health.evaluate(inp(now=now, cap_events=two, battery=[800.0] * 190, series=[(now - 18 * 3600 + k * 340, 20 + k % 60) for k in range(190)]), H)
+        self.assertIn("charge_cap", [r for r, _ in found])
+        detail = dict(found)["charge_cap"]
+        self.assertIn("28.11.", detail)
+        self.assertNotIn("14.11.", detail)  # older than the 7-day window
+
+    def test_rule_can_be_disabled(self):
+        now = self.ts(30, 6)
+        ev = [["2026-11-28", 79, 44.0], ["2026-11-27", 79, 44.0]]
+        s = [(now - 18 * 3600 + k * 340, 20 + k % 60) for k in range(190)]
+        self.assertEqual(health.evaluate(inp(now=now, cap_events=ev, battery=[800.0] * 190, series=s), {**H, "disabled_rules": ["charge_cap"]}), [])
+
+    def test_report_lists_the_rule(self):
+        meta = {"time": "x", "units": 1, "stations": 1, "health": H, "lang": "de"}
+        self.assertIn("PV-Überschuss", health.render([], meta, {}, "2026-11-30"))
+
+
 class AlertsAndVoltage(unittest.TestCase):
     MOVING = [(NOW - 18 * 3600 + k * 340, 20 + k % 60) for k in range(190)]
     ALERT = {"name": "F56 DC_VoltLow_Fault", "level": 2, "since": "27.10. 16:39"}
