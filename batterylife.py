@@ -6,7 +6,8 @@ Run once a day (Task Scheduler, 18:00). For every non-blacklisted inverter it
   3. raises / keeps / lowers the minimum SoC (= SoC of all 6 TOU rows) in steps, within [shutdown+5, cap],
   4. limits grid charging to the night rows of the TOU table,
   5. writes the table (live stations only), reads it back and logs everything.
-Everything not in live_allowlist runs as dry-run (reads only, logs what it would do).
+Everything not in live_allowlist runs as dry-run (reads only, logs what it would do);
+with "live_default": true every station is live except those in dry_run_list.
 
 Usage: python batterylife.py [--dry-run] [--retry] [--only ID[,ID]] [--config config.json]
 """
@@ -112,6 +113,13 @@ def cap_events(tok, sn, h, cfg, now):
     return [list(e) for e in health.charge_cap_events(
         list(pts.values()), h.get("cap_soc_max", 99), h.get("cap_min_minutes", 30), h.get("cap_min_kwh", 0.5),
         h.get("cap_absorb_pct", 10) / 100)]
+
+
+def is_live(cfg, sid):
+    """Live (writes) or dry-run: dry_run_list always wins, then live_default, else the live_allowlist."""
+    if sid in cfg.get("dry_run_list", {}):
+        return False
+    return bool(cfg.get("live_default")) or sid in cfg["live_allowlist"]
 
 
 def open_alerts(tok, sn, days, cfg):
@@ -333,7 +341,7 @@ def run(cfg, secrets, args, today):
         if u["station_id"] in partial_stations:
             u["station_status"] = None
     log.info("fleet: %d stations, %d inverters (%d ignored)", len(stations), len(units), len(ignored) - len(missing))
-    blacklist, allow = cfg["blacklist"], set(cfg["live_allowlist"])
+    blacklist = cfg["blacklist"]
     only = {x.strip() for x in args.only.split(",") if x.strip()}
     for sid in blacklist:
         if sid not in stations:
@@ -355,7 +363,7 @@ def run(cfg, secrets, args, today):
     state_dir, backup_dir = ROOT / "state", ROOT / "backups" / today
 
     def job(u):
-        mode = "live" if (u["station_id"] in allow and not args.dry_run) else "dry"
+        mode = "live" if (is_live(cfg, u["station_id"]) and not args.dry_run) else "dry"
         r = process(u, tok, cfg, mode, today, state_dir, backup_dir, args.retry)
         log.info("%-24s [%-4s] cur=%s max=%s -> %s | %s | %s", u["name"], mode, r["current"], r["max_soc"], r["new"] or "-",
                  r["result"], r["note"])
@@ -403,7 +411,7 @@ def track_new_stations(stations, fleet_units, cfg, today, partial):
                 note = health.tr(lang)["note_blacklist"]
             elif prod.get(sid) not in cfg["supported_products"]:
                 note = health.tr(lang)["note_type"] % prod.get(sid)
-            elif sid in cfg["live_allowlist"]:
+            elif is_live(cfg, sid):
                 note = health.tr(lang)["note_live"]
             else:
                 note = health.tr(lang)["note_dry"]

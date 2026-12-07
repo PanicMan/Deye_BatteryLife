@@ -12,6 +12,9 @@
     "realert_days": 3
   },
   "_comment_live_allowlist": "Stations-IDs, die tatsächlich geschrieben werden dürfen. Leer = alles nur Dry-Run.",
+  "_comment_live_default": "true = alle Anlagen (ausser Blacklist) laufen live, Ausnahmen in dry_run_list (ID -> Kommentar). false = nur live_allowlist.",
+  "live_default": false,
+  "dry_run_list": {},
   "live_allowlist": [],
   "_comment_blacklist": "Stations-ID -> 'Name: Grund'. Diese Anlagen werden nie gelesen oder geschrieben.",
   "blacklist": {},

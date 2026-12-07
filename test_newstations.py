@@ -33,5 +33,23 @@ class NewStations(unittest.TestCase):
         self.assertEqual(new, [])
 
 
+class IsLive(unittest.TestCase):
+    def test_allowlist_mode(self):
+        import batterylife as b
+        cfg = {"live_allowlist": ["2"]}
+        self.assertTrue(b.is_live(cfg, "2"))
+        self.assertFalse(b.is_live(cfg, "5"))
+
+    def test_default_live_with_exceptions(self):
+        import batterylife as b
+        cfg = {"live_allowlist": [], "live_default": True, "dry_run_list": {"7": "test station"}}
+        self.assertTrue(b.is_live(cfg, "5"))
+        self.assertFalse(b.is_live(cfg, "7"))
+
+    def test_dry_run_list_beats_allowlist(self):
+        import batterylife as b
+        self.assertFalse(b.is_live({"live_allowlist": ["7"], "dry_run_list": {"7": "x"}}, "7"))
+
+
 if __name__ == "__main__":
     unittest.main()
