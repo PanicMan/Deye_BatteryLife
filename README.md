@@ -82,6 +82,10 @@ With `"mail": {"enabled": true, "to": [...]}` in `config.json` and a `mail` sect
 
 The station list is fetched fresh from DeyeCloud on every run. A new station automatically runs as **dry-run** and is listed under "new stations" in the health report for 14 days. It only becomes live once its ID is in `live_allowlist`. Unsupported inverter types (only `0_5411_1` is enabled) are skipped.
 
+## API quota
+
+DeyeCloud's free quota is counted in API calls per month (100,000 at the time of writing; set `api_quota_month` if yours differs). Every run counts its own calls (per endpoint) into `state/_usage.json` and logs a line `API CALLS this run`. The daily mail contains the month so far and a projection from the completed days; from `api_quota_warn` (default 0.8 = 80 %) of the quota it is marked as a warning. The counter only knows this tool's calls, so it can be lower than the figure on the DeyeCloud page (web app, other tools). The charge-cap rule fetches its 7-day history incrementally (2 calls per station and day instead of 7).
+
 ## Good to know
 
 - Do not work on the same station in the DeyeCloud web UI at the same time: the API then answers "command concurrent running" and the script retries later.

@@ -2,12 +2,30 @@
 
 Credentials come from a secrets dict (secrets.json) or, as fallback, from env vars.
 """
+import collections
 import json
 import os
+import re
+import threading
 import urllib.parse
 import urllib.request
 
 BASE = os.environ.get("DEYE_BASE", "https://eu1-developer.deyecloud.com")
+
+_counts = collections.Counter()  # own accounting of the API calls of this process (the quota is per month)
+_lock = threading.Lock()
+
+
+def _count(path):
+    key = re.sub(r"/order/\d+", "/order/{id}", path.split("?")[0])
+    with _lock:
+        _counts[key] += 1
+
+
+def snapshot():
+    """{endpoint: calls} since the process started (every attempt counts, also failed ones)."""
+    with _lock:
+        return dict(_counts)
 
 
 def set_base(url):
@@ -16,6 +34,7 @@ def set_base(url):
 
 
 def call(path, body=None, token=None, query=None):
+    _count(path)
     url = BASE + path + ("?" + urllib.parse.urlencode(query) if query else "")
     req = urllib.request.Request(url, data=json.dumps(body or {}).encode(), method="POST")
     req.add_header("Content-Type", "application/json")
@@ -26,6 +45,7 @@ def call(path, body=None, token=None, query=None):
 
 
 def get(path, token):
+    _count(path)
     req = urllib.request.Request(BASE + path, method="GET")
     req.add_header("Authorization", "Bearer " + token)
     with urllib.request.urlopen(req, timeout=60) as r:
