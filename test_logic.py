@@ -123,5 +123,54 @@ class FaultGuard(unittest.TestCase):
         self.assertEqual(logic.fault_reason([], None, 40, 2), "")
 
 
+
+
+
+class BuildItemsPayload(unittest.TestCase):
+    def test_voltage_is_not_sent_and_not_compared(self):
+        items = NormalizePV.rows(None, 10000, 49)
+        new = logic.build_items(items, 35, None)
+        self.assertTrue(all("voltage" not in i for i in new))
+        self.assertEqual({k for k in new[0]}, {"time", "power", "soc", "enableGridCharge", "enableGeneration", "enableSell"})
+        read_back = [{**i, "voltage": 490} for i in new]  # the cloud adds / rescales the voltage when reading
+        self.assertTrue(logic.same_table(new, read_back))
+
+
+class NormalizePV(unittest.TestCase):
+    def rows(self, p, v, n=6):
+        return [{"time": "%02d:00" % (i * 4 + 1), "power": p, "voltage": v, "soc": 30, "enableGridCharge": True,
+                 "enableGeneration": False, "enableSell": False} for i in range(n)]
+
+    def test_old_units_pass_unchanged(self):
+        out, how = logic.normalize_pv(self.rows(12000, 49))
+        self.assertEqual((how, out[0]["power"], out[0]["voltage"]), ("as-is", 12000, 49))
+
+    def test_x10_is_rescaled_with_known_values(self):
+        out, how = logic.normalize_pv(self.rows(100000, 490), [[10000, 49]] * 6)
+        self.assertEqual((how, out[0]["power"], out[0]["voltage"]), ("rescaled", 10000, 49))
+
+    def test_x10_without_known_values(self):
+        out, how = logic.normalize_pv(self.rows(150000, 490))
+        self.assertEqual((how, out[0]["power"], out[0]["voltage"]), ("rescaled", 15000, 49))
+
+    def test_garbled_x100_is_restored_from_known(self):
+        out, how = logic.normalize_pv(self.rows(344640, 4900), [[10000, 49]] * 6)
+        self.assertEqual((how, out[0]["power"], out[0]["voltage"]), ("restored", 10000, 49))
+
+    def test_garbled_without_known_values_is_refused(self):
+        with self.assertRaises(ValueError):
+            logic.normalize_pv(self.rows(344640, 4900))
+
+    def test_other_fields_stay(self):
+        out, _ = logic.normalize_pv(self.rows(100000, 490), [[10000, 49]] * 6)
+        self.assertEqual((out[2]["time"], out[2]["soc"], out[2]["enableGridCharge"]), ("09:00", 30, True))
+
+    def test_written_table_reads_back_equal(self):
+        """What we write (old units) comes back x10 and must compare equal after normalising."""
+        written = self.rows(10000, 49)
+        back, _ = logic.normalize_pv(self.rows(100000, 490), [[10000, 49]] * 6)
+        self.assertTrue(logic.same_table(written, back))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

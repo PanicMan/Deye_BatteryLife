@@ -100,5 +100,52 @@ class IncrementalCap(unittest.TestCase):
         self.assertEqual((len(calls), events), (7, []))
 
 
+class ReadTouUnits(unittest.TestCase):
+    """read_tou hands out power/voltage in the units of the write API, also when the cloud returns them scaled."""
+    CFG = {"retries": 1, "retry_pause_s": 0, "poll_tries": 1, "poll_pause_s": 0}
+
+    def rows(self, p, v):
+        return [{"time": "%02d:00" % (i * 4 + 1), "power": p, "voltage": v, "soc": 30, "enableGridCharge": True,
+                 "enableGeneration": False, "enableSell": False} for i in range(6)]
+
+    def read(self, root, items):
+        import tempfile
+        calls = {"readResult": {"success": True, "timeUseSettingItems": items, "touAction": "on"}}
+        fake = lambda path, body, tok: {"success": True, "orderId": 1} if path.endswith("/read") else calls["readResult"]
+        old = b.ROOT
+        b.ROOT = root
+        try:
+            with mock.patch.object(b.api, "call", side_effect=fake):
+                return b.read_tou("t", "SN1", self.CFG)
+        finally:
+            b.ROOT = old
+
+    def test_garbled_read_is_restored_from_an_old_backup(self):
+        import json, tempfile
+        root = Path(tempfile.mkdtemp())
+        (root / "backups" / "2026-12-02").mkdir(parents=True)
+        (root / "backups" / "2026-12-02" / "SN1.json").write_text(json.dumps({"timeUseSettingItems": self.rows(12000, 49)}))
+        (root / "backups" / "2026-12-06").mkdir()  # newer backup with garbled values is ignored
+        (root / "backups" / "2026-12-06" / "SN1.json").write_text(json.dumps({"timeUseSettingItems": self.rows(544640, 4900)}))
+        tou = b.read_tou if False else self.read(root, self.rows(544640, 4900))
+        self.assertEqual((tou["timeUseSettingItems"][0]["power"], tou["timeUseSettingItems"][0]["voltage"]), (12000, 49))
+        self.assertEqual(tou["timeUseSettingItemsRaw"][0]["power"], 544640)
+
+    def test_plausible_read_is_kept_and_remembered(self):
+        import json, tempfile
+        root = Path(tempfile.mkdtemp())
+        tou = self.read(root, self.rows(15000, 49))
+        self.assertNotIn("timeUseSettingItemsRaw", tou)
+        self.assertEqual(json.loads((root / "state" / "pv" / "SN1.json").read_text())[0], [15000, 49])
+        # later the cloud returns x10: the remembered values win
+        tou = self.read(root, self.rows(150000, 490))
+        self.assertEqual(tou["timeUseSettingItems"][0]["power"], 15000)
+
+    def test_unusable_read_without_history_is_skipped(self):
+        import tempfile
+        with self.assertRaises(b.Skip):
+            self.read(Path(tempfile.mkdtemp()), self.rows(544640, 4900))
+
+
 if __name__ == "__main__":
     unittest.main()
