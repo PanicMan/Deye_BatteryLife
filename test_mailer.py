@@ -124,5 +124,20 @@ class Realert(unittest.TestCase):
         self.assertEqual(len(self.run_notify(flap)), 1)
 
 
+class CaFile(unittest.TestCase):
+    def send(self, extra):
+        smtp = {"host": "h", "user": "u", "password": "p", "security": "starttls", **extra}
+        ctx = mock.MagicMock()
+        with mock.patch("mailer.ssl.create_default_context", return_value=ctx), mock.patch("mailer.smtplib.SMTP"):
+            mailer.send(smtp, ["a@example.org"], "s", "b")
+        return ctx
+
+    def test_extra_root_is_loaded(self):
+        self.send({"ca_file": "certs/root.pem"}).load_verify_locations.assert_called_once_with("certs/root.pem")
+
+    def test_default_is_unchanged(self):
+        self.send({}).load_verify_locations.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
