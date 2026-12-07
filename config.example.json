@@ -73,5 +73,8 @@
     "cap_window_days": 7
   },
   "_comment_health_acknowledged": "Stations-ID -> {reason, rules: 'all' oder Liste, until: Datum oder null}. Quittierte Befunde erscheinen nicht als offen.",
-  "health_acknowledged": {}
+  "health_acknowledged": {},
+  "api_quota_month": 100000,
+  "api_quota_warn": 0.8,
+  "_comment_api_quota": "DeyeCloud Free Quota (Aufrufe pro Monat). Die Tagesmail meldet den Verbrauch, ab api_quota_warn (Anteil) der Hochrechnung mit Warnung."
 }

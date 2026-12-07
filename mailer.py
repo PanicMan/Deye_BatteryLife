@@ -42,13 +42,13 @@ def describe(entries, keys, lang):
     return lines
 
 
-def build(entries, current, new, report_text, lang, daily):
+def build(entries, current, new, report_text, lang, daily, notes=None):
     """Returns (subject, body). Daily mails always contain the full report, alert mails the new findings first."""
     t = TEXT.get(lang, TEXT["de"])
     new_ids = {k.split("|")[0] for k in new}
     names = sorted({e["station"] for e in entries if e["station_id"] in new_ids})
     subject = t["daily"] % (len(current), len(new)) if daily else t["alert"] % (len(new), ", ".join(names[:3]) + (" …" if len(names) > 3 else ""))
-    parts = []
+    parts = (list(notes) + [""]) if notes else []
     if new:
         parts += [t["new"]] + describe(entries, new, lang) + [""]
     parts += [t["open"]] + (describe(entries, current, lang) or [t["none"]]) + ["", "-" * 60, "", report_text]

@@ -68,6 +68,10 @@ Mit `"mail": {"enabled": true, "to": [...]}` in `config.json` und einem Abschnit
 
 Die Stationsliste wird bei jedem Lauf frisch aus der DeyeCloud geholt. Eine neue Anlage läuft automatisch im **Dry-Run** (liest und protokolliert, schreibt nichts) und steht 14 Tage unter "Neue Anlagen" im Gesundheitsbericht. Scharf wird sie erst, wenn ihre Stations-ID in `live_allowlist` steht. Nicht unterstützte Typen (nur `0_5411_1` ist freigegeben) werden übersprungen, Blacklist-Anlagen nie angefasst. Stationen ohne Wechselrichter stehen separat im Bericht.
 
+## API-Kontingent
+
+Das Free Quota der DeyeCloud wird in API-Aufrufen pro Monat gezählt (zum Zeitpunkt dieser Notiz 100.000, bei Abweichung `api_quota_month` anpassen). Jeder Lauf zählt seine Aufrufe pro Endpunkt in `state/_usage.json` und schreibt eine Zeile `API CALLS this run` ins Log. Die Tagesmail enthält den bisherigen Monatsverbrauch und eine Hochrechnung aus den vollständigen Tagen; ab `api_quota_warn` (Standard 0.8 = 80 %) des Kontingents steht sie als Warnung da. Der Zähler kennt nur die Aufrufe dieses Tools und kann deshalb unter der Zahl auf der DeyeCloud-Seite liegen (Web-App, andere Werkzeuge). Die Regel "Akku lädt trotz PV-Überschuss nicht voll" holt ihren 7-Tage-Verlauf inkrementell (2 Aufrufe pro Anlage und Tag statt 7).
+
 ## Wichtig
 
 - Nicht gleichzeitig in der DeyeCloud-Weboberfläche an derselben Anlage arbeiten: Dann antwortet die API mit "command concurrent running"; das Skript wiederholt später.

@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT))
 import deye_api as api  # noqa: E402
 import health  # noqa: E402
 import mailer  # noqa: E402
+import usage  # noqa: E402
 import logic  # noqa: E402
 
 REG_FRAME = "01030064006405FE"  # Modbus RTU: read holding regs 100..199 of unit 1
@@ -97,20 +98,32 @@ def read_regs(tok, sn, cfg):
 CAP_SLOTS = threading.Semaphore(2)  # the 7-day history of the charge-cap rule is a lot of calls: at most 2 stations at once
 
 
-def cap_events(tok, sn, h, cfg, now):
-    """Charge-cap phases of the last cap_window_days days (see health.charge_cap_events): one history call per day."""
-    pts = {}
+def cap_events(tok, sn, h, cfg, now, prev=None):
+    """Charge-cap phases of the last cap_window_days days (see health.charge_cap_events): one history call per day.
+
+    prev = the cached result of an earlier day: then only the days since then are fetched again (2 calls a day in
+    steady state instead of 7), older events are taken from the cache.
+    """
+    window, pts = h.get("cap_window_days", 7), {}
+    today = dt.date.fromtimestamp(now)
+    n = window
+    if prev and prev.get("date"):
+        n = max(1, min(window, (today - dt.date.fromisoformat(prev["date"])).days + 1))
+    first = today - dt.timedelta(days=n - 1)
+    oldest = (today - dt.timedelta(days=window - 1)).isoformat()
+    kept = [e for e in (prev or {}).get("events", []) if n < window and oldest <= e[0] < first.isoformat()]
+    start = int(dt.datetime.combine(first, dt.time()).timestamp())
     with CAP_SLOTS:
-        for k in range(h.get("cap_window_days", 7)):
-            end = now - k * 86400
+        for a in range(start, now, 86400):
+            end = min(a + 86400, now)
             r = with_retry(lambda: api.call("/v1.0/device/historyRaw", {
-                "deviceSn": sn, "startTimestamp": end - 86400, "endTimestamp": end,
+                "deviceSn": sn, "startTimestamp": a, "endTimestamp": end,
                 "measurePoints": ["SOC", "BatteryPower", "TotalSolarPower", "TotalConsumptionPower"]}, tok), cfg, "cap history")
             for d in r.get("dataList") or []:
                 m = {it["key"]: _num(it.get("value")) for it in d.get("itemList") or []}
                 if all(m.get(x) is not None for x in ("SOC", "BatteryPower", "TotalSolarPower", "TotalConsumptionPower")):
                     pts[int(d["time"])] = (int(d["time"]), m["SOC"], m["TotalSolarPower"], m["TotalConsumptionPower"], m["BatteryPower"])
-    return [list(e) for e in health.charge_cap_events(
+    return kept + [list(e) for e in health.charge_cap_events(
         list(pts.values()), h.get("cap_soc_max", 99), h.get("cap_min_minutes", 30), h.get("cap_min_kwh", 0.5),
         h.get("cap_absorb_pct", 10) / 100)]
 
@@ -327,7 +340,28 @@ def main():
     try:
         return run(cfg, secrets, args, today)
     finally:
+        record_usage(today)
         lock.unlink(missing_ok=True)
+
+
+def record_usage(today):
+    """Adds the API calls of this run to state/_usage.json and logs them (the DeyeCloud quota is per month)."""
+    counts = api.snapshot()
+    if not counts:
+        return
+    path = ROOT / "state" / "_usage.json"
+    try:
+        path.write_text(json.dumps(usage.add(usage.load(path), counts, today), indent=1), encoding="utf-8")
+    except Exception as e:
+        log.warning("usage file not written: %s", str(e)[:100])
+    top = ", ".join("%s=%d" % kv for kv in sorted(counts.items(), key=lambda kv: -kv[1])[:6])
+    log.info("API CALLS this run: %d (%s)", sum(counts.values()), top)
+
+
+def usage_note(cfg, today, lang):
+    """(text, is_warning): usage line for the mail, including the calls of the current run that are not saved yet."""
+    data = usage.add(usage.load(ROOT / "state" / "_usage.json"), api.snapshot(), today)
+    return usage.note(data, today, cfg.get("api_quota_month", 100000), cfg.get("api_quota_warn", 0.8), lang)
 
 
 def run(cfg, secrets, args, today):
@@ -457,7 +491,8 @@ def notify(entries, text, cfg, secrets, today, daily):
         path.write_text(json.dumps({"open": current, "last_daily": (st or {}).get("last_daily"), "alerted": alerted}), encoding="utf-8")
         return
     lang = cfg.get("report_language", "de")
-    subject, body = mailer.build(entries, current, new, text, lang, send_daily)
+    note, warn = usage_note(cfg, today, lang)
+    subject, body = mailer.build(entries, current, new, text, lang, send_daily, [note] if (warn or send_daily) else None)
     try:
         mailer.send(smtp, m["to"], subject, body)
     except Exception as e:  # keep the old state, so the same findings are reported again by the next run
@@ -501,7 +536,7 @@ def run_health(units, stations, tok, cfg, today, fleet_units=None, partial=False
         if (u["online"] and u["station_id"] not in cfg["blacklist"] and "charge_cap" not in (h.get("disabled_rules") or [])
                 and cap.get("date") != today):  # once a day (first health run), the result is cached in the state file
             try:
-                cap = state["cap"] = {"date": today, "events": cap_events(tok, sn, h, cfg, now)}
+                cap = state["cap"] = {"date": today, "events": cap_events(tok, sn, h, cfg, now, cap)}
             except Exception as e:
                 log.warning("health: charge-cap history failed for %s: %s", sn, str(e)[:100])
         inp["cap_events"] = [] if u["station_id"] in cfg["blacklist"] else cap.get("events", [])
