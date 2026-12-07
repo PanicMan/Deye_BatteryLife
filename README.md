@@ -76,7 +76,7 @@ The computer has to be running and the user account that registered the tasks ha
 
 ## E-mail report
 
-With `"mail": {"enabled": true, "to": [...]}` in `config.json` and a `mail` section in `secrets.json` (SMTP host, port, `starttls` or `ssl`, user, password, from) the health report is mailed: a **daily status mail** with the full report after the main run, plus an **extra mail** as soon as a new open finding appears (also from the 3-hourly runs). Findings that are already known do not trigger another mail; a failed delivery is retried by the next run. Test it with `python batterylife.py --test-mail`. The report contains station names: use a mailbox you trust.
+With `"mail": {"enabled": true, "to": [...]}` in `config.json` and a `mail` section in `secrets.json` (SMTP host, port, `starttls` or `ssl`, user, password, from; optional `ca_file` = PEM file with an extra trusted root if the log shows `SSLCertVerificationError: unable to get local issuer certificate`, e.g. after the mail provider changed its certificate chain) the health report is mailed: a **daily status mail** with the full report after the main run, plus an **extra mail** as soon as a new open finding appears (also from the 3-hourly runs). Findings that are already known do not trigger another mail; a failed delivery is retried by the next run. Test it with `python batterylife.py --test-mail`. The report contains station names: use a mailbox you trust.
 
 ## New stations
 

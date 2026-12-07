@@ -56,13 +56,19 @@ def build(entries, current, new, report_text, lang, daily, notes=None):
 
 
 def send(smtp, to, subject, body):
-    """smtp: {host, port, security: starttls|ssl, user, password, from}. Raises on any failure."""
+    """smtp: {host, port, security: starttls|ssl, user, password, from, ca_file}. Raises on any failure.
+
+    ca_file (optional): PEM file with an extra trusted root, for servers whose chain Python cannot verify with the
+    Windows certificate store (SSLCertVerificationError: unable to get local issuer certificate).
+    """
     msg = EmailMessage()
     msg["From"] = smtp.get("from") or smtp["user"]
     msg["To"] = ", ".join(to)
     msg["Subject"] = subject
     msg.set_content(body, charset="utf-8")
     ctx = ssl.create_default_context()
+    if smtp.get("ca_file"):
+        ctx.load_verify_locations(smtp["ca_file"])
     if smtp.get("security", "starttls") == "ssl":
         with smtplib.SMTP_SSL(smtp["host"], int(smtp.get("port", 465)), timeout=30, context=ctx) as s:
             s.login(smtp["user"], smtp["password"])
