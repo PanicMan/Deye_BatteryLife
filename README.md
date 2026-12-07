@@ -65,7 +65,7 @@ The computer has to be running and the user account that registered the tasks ha
 
 ## Common tasks
 
-- **Switch a station live:** add its station ID to `live_allowlist`.
+- **Switch a station live:** add its station ID to `live_allowlist`. Or the other way round: set `"live_default": true` and every station except the blacklist runs live; exceptions go into `dry_run_list` (station ID -> comment, always wins). New stations then go live automatically on their first run.
 - **Exclude a station** (the owner manages it) : add its ID with a reason to `blacklist`. Nothing is read or written; only the health report still looks at its history data.
 - **Hide a single inverter completely** (e.g. a second inverter without battery in the same station): add its serial number with a reason to `ignored_devices`. It is skipped everywhere (no adjustment, not in the health report); the other inverters of the station run normally.
 - **Acknowledge a finding:** add to `health_acknowledged`:

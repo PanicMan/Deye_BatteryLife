@@ -39,8 +39,8 @@ T = {
         "r_cap": "- **Akku lädt trotz PV-Überschuss nicht voll**: SoC unter %(cap_soc_max)s %% schwankt mindestens %(cap_min_minutes)s min um höchstens 1 Punkt, obwohl PV mehr liefert als die Last (mehr als %(cap_min_kwh)s kWh Überschuss) und der Akku weniger als %(cap_absorb_pct)s %% davon aufnimmt. Gemeldet, wenn das an mindestens %(cap_min_days)s verschiedenen Tagen der letzten %(cap_window_days)s Tage auftrat.",
         "r_ack": "- Quittieren: Eintrag unter `health_acknowledged` in `config.json` (Station-ID, Grund, optional `until`).",
         "note_blacklist": "Blacklist", "note_type": "Typ %s nicht unterstützt",
-        "note_dry": "Dry-Run; in live_allowlist eintragen zum Scharfschalten",
-        "note_live": "live (steht in live_allowlist)",
+        "note_dry": "Dry-Run (steht in dry_run_list bzw. nicht in live_allowlist)",
+        "note_live": "live",
     },
     "en": {
         "title": "Deye station health report",
@@ -77,8 +77,8 @@ T = {
         "r_cap": "- **Battery not charging fully despite PV surplus**: SoC below %(cap_soc_max)s %% stays within 1 point for at least %(cap_min_minutes)s min although PV exceeds the load (more than %(cap_min_kwh)s kWh surplus) and the battery takes less than %(cap_absorb_pct)s %% of it. Reported when this happened on at least %(cap_min_days)s different days of the last %(cap_window_days)s days.",
         "r_ack": "- Acknowledge: add an entry under `health_acknowledged` in `config.json` (station ID, reason, optional `until`).",
         "note_blacklist": "blacklisted", "note_type": "type %s not supported",
-        "note_dry": "dry-run; add to live_allowlist to go live",
-        "note_live": "live (in live_allowlist)",
+        "note_dry": "dry-run (in dry_run_list or not in live_allowlist)",
+        "note_live": "live",
     },
 }
 

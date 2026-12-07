@@ -51,7 +51,7 @@ Grenzen: Abschalt-SoC + 5 bis 50 %. Netzladung standardmäßig in **allen** TOU-
 
 ## Häufige Aufgaben
 
-- **Anlage scharf schalten**: Stations-ID in `live_allowlist` eintragen. Alles andere läuft nur als Dry-Run (liest und protokolliert).
+- **Anlage scharf schalten**: Stations-ID in `live_allowlist` eintragen. Alles andere läuft nur als Dry-Run (liest und protokolliert). Umgekehrt geht es auch: mit `"live_default": true` laufen alle Anlagen außer der Blacklist live, Ausnahmen kommen in `dry_run_list` (Stations-ID -> Kommentar, hat immer Vorrang). Neue Anlagen sind dann ab dem ersten Lauf live.
 - **Anlage ausnehmen** (Kunde kümmert sich selbst): Stations-ID mit Grund unter `blacklist` eintragen. Es wird nichts gelesen oder geschrieben, nur der Gesundheitsbericht prüft weiter (nur Lesen von Verlaufsdaten).
 - **Einzelnen Wechselrichter komplett ausblenden** (z. B. zweiter Wechselrichter ohne Akku in derselben Station): Seriennummer mit Grund unter `ignored_devices` eintragen. Er wird überall übersprungen (keine Anpassung, nicht im Gesundheitsbericht), die übrigen Wechselrichter der Station laufen normal.
 - **Befund quittieren** (bekannt, soll nicht mehr als offen erscheinen): unter `health_acknowledged` eintragen:
