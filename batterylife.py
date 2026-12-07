@@ -76,10 +76,46 @@ def poll(fn, ready, cfg, what):
     raise Busy("%s: result not ready" % what)
 
 
+def known_pv(sn):
+    """[[power, voltage]] per TOU row from before the DeyeCloud unit change: state/pv/<sn>.json, else the newest backup."""
+    f = ROOT / "state" / "pv" / ("%s.json" % sn)
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    for d in sorted((ROOT / "backups").glob("20*-*-*"), reverse=True):
+        try:
+            items = json.loads((d / ("%s.json" % sn)).read_text(encoding="utf-8"))["timeUseSettingItems"]
+        except Exception:
+            continue
+        if items and all(logic.pv_plausible(i["power"], i["voltage"]) for i in items):
+            return [[i["power"], i["voltage"]] for i in items]
+    return None
+
+
+def remember_pv(sn, items):
+    f = ROOT / "state" / "pv" / ("%s.json" % sn)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps([[i["power"], i["voltage"]] for i in items]), encoding="utf-8")
+
+
 def read_tou(tok, sn, cfg):
+    """TOU table with power/voltage in the units of the write API (see logic.normalize_pv); the raw rows stay in
+    "timeUseSettingItemsRaw" when they had to be changed."""
     r = with_retry(lambda: api.call("/v1.0/strategy/dynamicControl/read", {"deviceSn": sn}, tok), cfg, "tou read")
-    return poll(lambda: api.call("/v1.0/strategy/dynamicControl/readResult", {"orderId": r["orderId"]}, tok),
-                lambda x: x.get("success") and x.get("timeUseSettingItems"), cfg, "tou read")
+    tou = poll(lambda: api.call("/v1.0/strategy/dynamicControl/readResult", {"orderId": r["orderId"]}, tok),
+               lambda x: x.get("success") and x.get("timeUseSettingItems"), cfg, "tou read")
+    raw = tou["timeUseSettingItems"]
+    try:
+        items, how = logic.normalize_pv(raw, known_pv(sn))
+    except ValueError as e:
+        raise Skip("TOU read returns unusable power/voltage (DeyeCloud unit change of 2026-12-03): %s" % e)
+    if how == "as-is":
+        remember_pv(sn, items)
+    else:
+        tou = {**tou, "timeUseSettingItems": items, "timeUseSettingItemsRaw": raw}
+        log.debug("%s TOU values %s (raw %s/%s)", sn, how, raw[0]["power"], raw[0]["voltage"])
+    return tou
 
 
 def read_regs(tok, sn, cfg):
@@ -184,7 +220,7 @@ def write_tou(tok, sn, items, cfg):
             back = read_tou(tok, sn, cfg)["timeUseSettingItems"]
             if logic.same_table(back, items):
                 return True
-        except Busy:
+        except (Busy, Skip):
             pass
         time.sleep(cfg["retry_pause_s"])
     raise Busy("write not confirmed by readback")
