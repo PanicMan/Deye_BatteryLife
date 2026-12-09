@@ -20,8 +20,21 @@ def rules(**kw):
 
 
 class Rules(unittest.TestCase):
-    def test_battery_stuck_at_70(self):
-        self.assertEqual(rules(), ["stuck_battery"])
+    def test_battery_stuck_at_70(self):  # PV 3 kW, load 0.9 kW: 2.1 kW surplus that the battery does not take
+        self.assertEqual(rules(pv=[3000.0] * 190), ["stuck_battery"])
+
+    def test_snow_no_pv_is_not_stuck(self):  # flat SoC with load but (almost) no PV: nothing to charge with
+        self.assertEqual(rules(pv=[150.0] * 190, load=[900.0] * 190), [])
+
+    def test_small_surplus_is_not_stuck(self):
+        self.assertEqual(rules(pv=[1500.0] * 190, load=[900.0] * 190), [])  # only 600 W surplus
+
+    def test_short_spike_is_not_stuck(self):
+        pv = [200.0] * 190
+        pv[50] = pv[51] = 5000.0  # 2 samples above the threshold
+        self.assertEqual(rules(pv=pv), [])
+        pv[52] = 5000.0
+        self.assertEqual(rules(pv=pv), ["stuck_battery"])
 
     def test_moving_battery_is_fine(self):
         s = [(NOW - 18 * 3600 + k * 340, 20 + k % 60) for k in range(190)]
@@ -270,8 +283,8 @@ class Languages(unittest.TestCase):
         self.assertEqual(set(health.T["de"]["rules"]), set(health.T["en"]["rules"]))
 
     def test_detail_language(self):
-        de = health.evaluate(inp(), H)[0][1]
-        en = health.evaluate(inp(), H, "en")[0][1]
+        de = health.evaluate(inp(pv=[3000.0] * 190), H)[0][1]
+        en = health.evaluate(inp(pv=[3000.0] * 190), H, "en")[0][1]
         self.assertIn("konstant", de)
         self.assertIn("constant", en)
 

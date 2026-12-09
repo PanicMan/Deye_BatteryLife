@@ -14,7 +14,7 @@ T = {
         "last_data": "letzte Daten vor %s", "unknown_time": "unbekannter Zeit", "stale": "letzter Datenpunkt vor %.0f min",
         "status": "Status %s", "commands": "Befehle seit %d Tagen ohne Antwort (Datenlogger/Wechselrichter reagiert nicht)",
         "no_history": "keine SoC-Verlaufsdaten der letzten %d h",
-        "stuck": "SoC %d%% konstant über %.0f h, Batterieleistung max %.0f W, Last Ø %.0f W, PV max %.0f W",
+        "stuck": "SoC %d%% konstant über %.0f h, Batterieleistung max %.0f W, obwohl PV bis zu %.0f W Überschuss lieferte (%d Messpunkte)",
         "mismatch": "Wechselrichter %s%% / BMS %s%%", "ack_expired": "Quittierung abgelaufen (%s): %s",
         "conn": "%.0f %% der letzten %d h ohne Daten, längste Lücke %d min",
         "below": "SoC %d %% seit %.0f h unter dem eingestellten Mindest-SoC (%d %%), Akku lädt nicht nach (Batterieleistung %.0f W)",
@@ -28,7 +28,7 @@ T = {
         "h_noinv": "Stationen ohne Wechselrichter (werden nicht geprüft)",
         "h_acked": "Quittiert (bekannt, nur zur Übersicht)", "none": "Keine.", "cols_acked": ["Anlage", "Befund", "Grund", "gültig bis"],
         "unlimited": "unbefristet", "h_rules": "Prüfregeln",
-        "r_stuck": "- **Akku bewegt sich nicht**: SoC schwankt höchstens %(stuck_max_range)s Punkt über mindestens %(stuck_min_span_hours)s h, liegt mindestens %(stuck_above_floor)s Punkte über dem Minimum und unter %(stuck_max_soc)s %%, es gibt Last oder PV und die Batterieleistung bleibt unter %(stuck_max_battery_w)s W.",
+        "r_stuck": "- **Akku bewegt sich nicht**: SoC schwankt höchstens %(stuck_max_range)s Punkt über mindestens %(stuck_min_span_hours)s h, liegt mindestens %(stuck_above_floor)s Punkte über dem Minimum und unter %(stuck_max_soc)s %%, die Batterieleistung bleibt unter %(stuck_max_battery_w)s W, obwohl PV mindestens %(stuck_min_surplus_samples)s Messpunkte lang mehr als %(stuck_min_surplus_w)s W über der Last liegt (relevante Einspeisung). Ohne PV-Überschuss, z. B. bei Schnee oder nachts, wird nichts gemeldet.",
         "r_offline": "- **Offline / Daten veraltet**: Wechselrichter länger als %(offline_hours)s h offline bzw. letzter Datenpunkt älter als %(stale_minutes)s min.",
         "r_commands": "- **Befehle gehen nicht durch**: mindestens %(busy_days)s Tage hintereinander keine Antwort auf Lesebefehle.",
         "r_mismatch": "- **SoC-Abweichung**: Wechselrichter-SoC und BMS-SoC weichen um mindestens %(soc_mismatch)s Punkte ab.",
@@ -52,7 +52,7 @@ T = {
         "last_data": "last data %s ago", "unknown_time": "an unknown time", "stale": "last data point %.0f min ago",
         "status": "status %s", "commands": "no answer to commands for %d days (data logger/inverter not responding)",
         "no_history": "no SoC history for the last %d h",
-        "stuck": "SoC constant at %d%% for %.0f h, battery power max %.0f W, load avg %.0f W, PV max %.0f W",
+        "stuck": "SoC constant at %d%% for %.0f h, battery power max %.0f W although PV delivered up to %.0f W surplus (%d samples)",
         "mismatch": "inverter %s%% / BMS %s%%", "ack_expired": "acknowledgement expired (%s): %s",
         "conn": "%.0f %% of the last %d h without data, longest gap %d min",
         "below": "SoC %d %% for %.0f h below the configured minimum SoC (%d %%), battery is not recharging (battery power %.0f W)",
@@ -66,7 +66,7 @@ T = {
         "h_noinv": "Stations without an inverter (not checked)",
         "h_acked": "Acknowledged (known, for reference only)", "none": "None.", "cols_acked": ["Station", "Finding", "Reason", "valid until"],
         "unlimited": "unlimited", "h_rules": "Rules",
-        "r_stuck": "- **Battery not moving**: SoC varies by at most %(stuck_max_range)s point over at least %(stuck_min_span_hours)s h, is at least %(stuck_above_floor)s points above the minimum and below %(stuck_max_soc)s %%, there is load or PV and battery power stays below %(stuck_max_battery_w)s W.",
+        "r_stuck": "- **Battery not moving**: SoC varies by at most %(stuck_max_range)s point over at least %(stuck_min_span_hours)s h, is at least %(stuck_above_floor)s points above the minimum and below %(stuck_max_soc)s %%, battery power stays below %(stuck_max_battery_w)s W although PV exceeds the load by more than %(stuck_min_surplus_w)s W for at least %(stuck_min_surplus_samples)s samples (relevant feed-in). Nothing is reported without PV surplus, e.g. with snow or at night.",
         "r_offline": "- **Offline / outdated data**: inverter offline for more than %(offline_hours)s h or last data point older than %(stale_minutes)s min.",
         "r_commands": "- **Commands not answered**: no answer to read commands on at least %(busy_days)s consecutive days.",
         "r_mismatch": "- **SoC mismatch**: inverter SoC and BMS SoC differ by at least %(soc_mismatch)s points.",
@@ -217,12 +217,13 @@ def _evaluate(i, h, lang="de"):
     soc_range = max(socs) - min(socs)
     floor = i.get("floor") or h["assumed_floor_soc"]
     bp_max = max((abs(v) for v in i["battery"]), default=0)
-    load_avg = sum(i["load"]) / len(i["load"]) if i["load"] else 0
-    pv_max = max(i["pv"], default=0)
+    surplus = [p - l for p, l in zip(i["pv"], i["load"])]
+    surplus_min_w = h.get("stuck_min_surplus_w", 1000)
+    surplus_n = sum(1 for s in surplus if s >= surplus_min_w)
     if (span_h >= h["stuck_min_span_hours"] and soc_range <= h["stuck_max_range"]
             and floor + h["stuck_above_floor"] <= max(socs) < h["stuck_max_soc"]
-            and (load_avg >= h["stuck_min_load_w"] or pv_max >= h["stuck_min_pv_w"]) and bp_max < h["stuck_max_battery_w"]):
-        out.append(("stuck_battery", t["stuck"] % (max(socs), span_h, bp_max, load_avg, pv_max)))
+            and surplus_n >= h.get("stuck_min_surplus_samples", 3) and bp_max < h["stuck_max_battery_w"]):
+        out.append(("stuck_battery", t["stuck"] % (max(socs), span_h, bp_max, max(surplus), surplus_n)))
     hrs = below_target_hours(series, i.get("targets") or [], floor, h.get("below_target_margin", 3))
     recent = i["battery"][-3:]
     if hrs >= h.get("below_target_hours", 4) and recent and sum(recent) / len(recent) > -300:
@@ -287,6 +288,7 @@ def render(entries, meta, acks, today):
     lines += ["", "## " + t["h_acked"], ""]
     lines += (_table(t["cols_acked"]) + sorted(acked_rows)) if acked_rows else [t["none"]]
     lines += ["", "## " + t["h_rules"], ""] + [t[k] % {"alert_days": 7, "battery_voltage_min": 40, "conn_max_gap_min": 60, "below_target_hours": 4, "below_target_margin": 3, "cap_min_days": 2, "cap_window_days": 7, "cap_soc_max": 99,
-                                                                    "cap_min_minutes": 30, "cap_min_kwh": 0.5, "cap_absorb_pct": 10, **meta["health"],
+                                                                    "cap_min_minutes": 30, "cap_min_kwh": 0.5, "cap_absorb_pct": 10, "stuck_min_surplus_w": 1000,
+                                                                    "stuck_min_surplus_samples": 3, **meta["health"],
                                                                     "conn_missing_share_pct": round(meta["health"].get("conn_missing_share", 0.10) * 100)} for k in ("r_stuck", "r_offline", "r_commands", "r_mismatch", "r_conn", "r_below", "r_cap", "r_alert", "r_voltage")] + [t["r_ack"], ""]
     return "\n".join(lines)
